@@ -13,39 +13,42 @@ def get_city():
 
 
 def fetch_weather(city_name):
-    # 1. Get latitude & longitude for the city name
-    geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city_name}&count=1&language=en&format=json"
-    geo_response = requests.get(geo_url).json()
+    try:
+        # 1. Get latitude & longitude with a 5-second timeout
+        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city_name}&count=1&language=en&format=json"
+        geo_response = requests.get(geo_url, timeout=5).json()
 
-    # Check if the city was found
-    if not geo_response.get("results"):
+        # Handle invalid/unknown city
+        if not geo_response.get("results"):
+            return None
+
+        location = geo_response["results"][0]
+        lat = location["latitude"]
+        lon = location["longitude"]
+        display_name = location["name"]
+
+        # 2. Fetch live weather
+        weather_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m"
+        weather_response = requests.get(weather_url, timeout=5).json()
+        current = weather_response["current"]
+
+        return {
+            "city": display_name,
+            "temperature": round(current["temperature_2m"]),
+            "feels_like": round(current["apparent_temperature"]),
+            "humidity": current["relative_humidity_2m"],
+            "wind_speed": round(current["wind_speed_10m"]),
+            "condition": "Live Data"
+        }
+
+    except requests.exceptions.RequestException:
+        print("\n[Network Error]: Unable to connect to weather service. Check your internet connection.")
         return None
-
-    location = geo_response["results"][0]
-    lat = location["latitude"]
-    lon = location["longitude"]
-    display_name = location["name"]
-
-    # 2. Fetch real weather using latitude & longitude
-    weather_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m"
-    weather_response = requests.get(weather_url).json()
-
-    current = weather_response["current"]
-
-    # 3. Format the API response into our familiar dictionary
-    return {
-        "city": display_name,
-        "temperature": round(current["temperature_2m"]),
-        "feels_like": round(current["apparent_temperature"]),
-        "humidity": current["relative_humidity_2m"],
-        "wind_speed": round(current["wind_speed_10m"]),
-        "condition": "Live Data"
-    }
 
 
 def display_weather(data):
     if not data:
-        print("\nCity not found. Please check the spelling.")
+        print("\nCity not found or request failed. Please check the spelling and try again.")
         return
 
     print("\nWeather Information")
@@ -73,4 +76,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
